@@ -1,99 +1,174 @@
-import { useState } from 'react'; 
-import './App.css'
+import { useState, useEffect } from 'react';
+import './App.css';
 
-
-function Square({ value, onSquareClick }) {
-  let className= "square";
-  if (value === 'X') className += " x-color";
-  if (value === 'O') className += " o-color";
-  return (
-    <button className={className} onClick={onSquareClick}>
-      {value} </button>
-  );
-}
-function Board({ xIsNext, squares, onPlay }) {
-  function handleClick(i) {
-    if (calculateWinner(squares) || squares[i] ){
-      return;
-    }
-    const nextSquares = squares.slice();
-    if (xIsNext) {
-      nextSquares[i] = 'X';} else {nextSquares[i] ='O';}
-
-    onPlay(nextSquares);
-  }
-
-  const winner = calculateWinner (squares);
-  const isDraw = !winner && squares.every((square) => square !== null);
-  let status;
-  if (winner) {status= 'Winner: ' + winner;}
-  else if (isDraw) { status = '!Tie!';}
-  else {status = 'Next Player:' + (xIsNext ? 'X' : 'O');}
-
-
-  
-return(
-  <>
-  <div className={`status ${winner ? 'status-winner' : isDraw ? 'status-draw' : ''}`}>
-  {status} </div>
-
-  <div className="board-row">
-    <Square value={squares[0]} onSquareClick={() => handleClick (0)} />
-    <Square value={squares[1]} onSquareClick={() => handleClick(1)} />
-    <Square value={squares [2]} onSquareClick={() => handleClick (2)} />
-  </div>
-  <div className="board-row">
-    <Square value={squares[3]} onSquareClick={() => handleClick(3)} />
-    <Square value={squares[4]} onSquareClick={() => handleClick (4)} />
-    <Square value={squares[5]} onSquareClick={() => handleClick (5)} />
-  </div>
-  <div className="board-row">
-    <Square value={squares[6]} onSquareClick={() => handleClick (6)}  />
-    <Square value={squares[7]} onSquareClick={() => handleClick(7)} />
-    <Square value={squares[8]} onSquareClick={() => handleClick (8)} />
-  </div>
-  </>
- );
-}
-
-  export default function Game(){
-  const [history, setHistory] = useState ([Array(9). fill(null)]);
+export default function App() {
+  // Estado para el tablero (9 casillas vacías inicialmente)
+  const [history, setHistory] = useState([Array(9).fill(null)]);
   const [currentMove, setCurrentMove] = useState(0);
+  
+  // El humano siempre será 'X' y jugará primero. La IA será 'O'.
   const xIsNext = currentMove % 2 === 0;
   const currentSquares = history[currentMove];
 
-  function handlePlay(nextSquares) {
-    const nextHistory = [...history.slice(0, currentMove +1),nextSquares];
-    setHistory (nextHistory);
-    setCurrentMove(nextHistory.length -1);
+  const winnerInfo = calculateWinner(currentSquares);
+  const winner = winnerInfo ? winnerInfo.player : null;
+  const isDraw = !winner && currentSquares.every((square) => square !== null);
+
+  // useEffect para detectar el turno de la IA ('O')
+  useEffect(() => {
+    if (!xIsNext && !winner && !isDraw) {
+      // Pequeño retraso de 400ms para que la respuesta de la IA se sienta natural
+      const timer = setTimeout(() => {
+        const cpuMove = getBestMove(currentSquares);
+        if (cpuMove !== null) {
+          handlePlay(cpuMove);
+        }
+      }, 400);
+
+      return () => clearTimeout(timer);
+    }
+  }, [xIsNext, currentSquares, winner, isDraw]);
+
+  function handlePlay(nextSquaresIndex) {
+    if (currentSquares[nextSquaresIndex] || winner) return;
+
+    const nextSquares = currentSquares.slice();
+    nextSquares[nextSquaresIndex] = xIsNext ? 'X' : 'O';
+
+    const nextHistory = [...history.slice(0, currentMove + 1), nextSquares];
+    setHistory(nextHistory);
+    setCurrentMove(nextHistory.length - 1);
   }
 
   function jumpTo(nextMove) {
     setCurrentMove(nextMove);
+    if (nextMove === 0) setHistory([Array(9).fill(null)]);
   }
 
-const moves = history.map((squares, move) => {
-  let description;
-  if (move > 0 ){description = 'Go to the movement #' + move;}
-  else {description = 'Got to game star ';}
+  // --- ALGORITMO MINIMAX ---
+  
+  function getBestMove(squares) {
+    let bestScore = -Infinity;
+    let move = null;
+
+    for (let i = 0; i < 9; i++) {
+      if (squares[i] === null) {
+        squares[i] = 'O'; // Simula movimiento de la IA
+        let score = minimax(squares, 0, false);
+        squares[i] = null; // Deshace la simulación
+
+        if (score > bestScore) {
+          bestScore = score;
+          move = i;
+        }
+      }
+    }
+    return move;
+  }
+
+  function minimax(squares, depth, isMaximizing) {
+    const result = calculateWinner(squares);
+    
+    // Casos base: si hay un ganador o empate asignamos puntuación
+    if (result) {
+      return result.player === 'O' ? 10 - depth : depth - 10;
+    }
+    if (squares.every(s => s !== null)) {
+      return 0;
+    }
+
+    if (isMaximizing) {
+      let bestScore = -Infinity;
+      for (let i = 0; i < 9; i++) {
+        if (squares[i] === null) {
+          squares[i] = 'O';
+          let score = minimax(squares, depth + 1, false);
+          squares[i] = null;
+          bestScore = Math.max(score, bestScore);
+        }
+      }
+      return bestScore;
+    } else {
+      let bestScore = Infinity;
+      for (let i = 0; i < 9; i++) {
+        if (squares[i] === null) {
+          squares[i] = 'X';
+          let score = minimax(squares, depth + 1, true);
+          squares[i] = null;
+          bestScore = Math.min(score, bestScore);
+        }
+      }
+      return bestScore;
+    }
+  }
+
+  // --- RENDERIZADO DEL COMPONENTE ---
+
+  let status;
+  let statusClass = "status";
+
+  if (winner) {
+    status = winner === 'X' ? "🏆 ¡Winner! 'You (X)' : " : "🤖 ¡Winnerr! IA (O)";
+    statusClass += " status-winner";
+  } else if (isDraw) {
+    status = "🤝 ¡Cat`s game!";
+    statusClass += " status-draw";
+  } else {
+    status = "Turn: " + (xIsNext ? "You (X)" : "IA (O)");
+  }
+
+  //const moves = history.map((squares, move) => {
+  //  let description;
+  //  if (move > 0) {
+  //    description = 'Ir al movimiento #' + move;
+  //  } else {
+  //    description = 'Play again';
+  //  }
+  //  return (
+  //    <li key={move}>
+  //      <button onClick={() => jumpTo(move)}>{description}</button>
+  //    </li>
+  //  );
+ // });
+
   return (
-    <li key={move}> <button onClick={() => jumpTo(move) }> {description} </button> </li>
+    <div className="game">
+      <div className="game-board">
+        <div className={statusClass}>{status}</div>
+        
+        <div className="board-row">
+          {[0, 1, 2].map(i => <Square key={i} value={currentSquares[i]} onSquareClick={() => handlePlay(i)} winnerLine={winnerInfo?.line} index={i} />)}
+        </div>
+        <div className="board-row">
+          {[3, 4, 5].map(i => <Square key={i} value={currentSquares[i]} onSquareClick={() => handlePlay(i)} winnerLine={winnerInfo?.line} index={i} />)}
+        </div>
+        <div className="board-row">
+          {[6, 7, 8].map(i => <Square key={i} value={currentSquares[i]} onSquareClick={() => handlePlay(i)} winnerLine={winnerInfo?.line} index={i} />)}
+        </div>
+        <button onClick={() => jumpTo(0)}>Play again</button>
+        </div>
+      </div>
   );
-});
-
-return (
-  <div className="game">
-    <div className="game-board">
-      <Board xIsNext={xIsNext} squares={currentSquares} onPlay={handlePlay}/>
-     </div> 
-     <div className=" game-info"> <ol> {moves}</ol></div>
-  </div>
-);
-
 }
 
-function calculateWinner(squares){
-  const lines = [
+function Square({ value, onSquareClick, winnerLine, index }) {
+  let textColorClass = "";
+  if (value === 'X') textColorClass = "x-color";
+  if (value === 'O') textColorClass = "o-color";
+
+  // Resalta las casillas ganadoras si la partida ha terminado
+  const isWinningSquare = winnerLine && winnerLine.includes(index);
+  const squareStyle = isWinningSquare ? { backgroundColor: '#d4edda', borderColor: '#202c23' } : {};
+
+  return (
+    <button className={`square ${textColorClass}`} onClick={onSquareClick} style={squareStyle}>
+      {value}
+    </button>
+  );
+}
+
+function calculateWinner(squares) {
+  const lines = [ 
     [0, 1, 2],
     [3, 4, 5],
     [6, 7, 8],
@@ -101,26 +176,17 @@ function calculateWinner(squares){
     [1, 4, 7],
     [2, 5, 8],
     [0, 4, 8],
-    [2, 4, 6],
+    [2, 4, 6]          
   ];
-  
-  for (let i = 0; i < lines.length; i++){
-    const [a, b, c] =lines[i];
+
+  for (let i = 0; i < lines.length; i++) {
+    const [a, b, c] = lines[i];
     if (squares[a] && squares[a] === squares[b] && squares[a] === squares[c]) {
-      return squares[a];
+      return { player: squares[a], line: lines[i] };
     }
   }
   return null;
 }
-
-
-  function App(){
-  return(
-   <div>
-    <Game/>
-    </div>
-     );
-} 
 
       
 //export default App
